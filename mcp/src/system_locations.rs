@@ -45,6 +45,9 @@ pub struct Location {
     pub class: Option<String>,
     pub location_type: Option<String>,
     pub pos: Option<String>,
+    /// Index (into the parsed list) of the nearest enclosing `<Child>` that is
+    /// itself a location, i.e. carries a guid.
+    pub parent: Option<usize>,
 }
 
 /// The link read from `entitycomponentnavpointmetadata.xml`.
@@ -105,28 +108,41 @@ fn attr_of(e: &quick_xml::events::BytesStart<'_>, key: &str) -> Option<String> {
         .map(|v| v.into_owned())
 }
 
-/// Every `<Child>` that carries a `guid`, in document order.
+/// Every `<Child>` that carries a `guid`, in document order, each linked to its
+/// nearest enclosing `<Child>` that is itself a location.
 pub fn parse_locations(xml: &str) -> Result<Vec<Location>, String> {
     use quick_xml::events::Event;
     let mut reader = quick_xml::Reader::from_str(xml);
     let mut buf = Vec::new();
-    let mut out = Vec::new();
+    let mut out: Vec<Location> = Vec::new();
+    // One entry per open `<Child>`: its index in `out`, or None when it has no guid.
+    let mut open: Vec<Option<usize>> = Vec::new();
     loop {
-        match reader.read_event_into(&mut buf) {
+        let event = reader.read_event_into(&mut buf);
+        match &event {
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) if e.name().as_ref() == "Child" => {
-                if let Some(guid) = attr_of(&e, "guid") {
-                    let entity_name = attr_of(&e, "entityName").unwrap_or_default();
+                let mut index = None;
+                if let Some(guid) = attr_of(e, "guid") {
+                    let entity_name = attr_of(e, "entityName").unwrap_or_default();
                     let (entity_id, display_name) = split_entity_name(&entity_name);
+                    index = Some(out.len());
                     out.push(Location {
                         guid,
                         entity_name,
                         entity_id,
                         display_name,
-                        class: attr_of(&e, "class"),
-                        location_type: attr_of(&e, "locationType"),
-                        pos: attr_of(&e, "pos"),
+                        class: attr_of(e, "class"),
+                        location_type: attr_of(e, "locationType"),
+                        pos: attr_of(e, "pos"),
+                        parent: open.iter().rev().find_map(|o| *o),
                     });
                 }
+                if matches!(event, Ok(Event::Start(_))) {
+                    open.push(index);
+                }
+            }
+            Ok(Event::End(e)) if e.name().as_ref() == "Child" => {
+                open.pop();
             }
             Ok(Event::Eof) => break,
             Ok(_) => {}
@@ -135,6 +151,34 @@ pub fn parse_locations(xml: &str) -> Result<Vec<Location>, String> {
         buf.clear();
     }
     Ok(out)
+}
+
+/// The biome token of a sector entity id: the token before its trailing numeric
+/// index (`sector_<variant>_<biome>_001` gives `<biome>`).
+///
+/// This is a naming-convention parse, not data: the container carries no
+/// structured biome field. It returns `None` when the id has no trailing numeric
+/// index, and nothing is matched against a list of known biomes.
+pub fn biome_from_sector_id(entity_id: &str) -> Option<String> {
+    let mut tokens = entity_id.rsplit('_');
+    let last = tokens.next()?;
+    if last.is_empty() || !last.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    tokens.next().filter(|t| !t.is_empty()).map(str::to_string)
+}
+
+/// The nearest enclosing sector (`locationType == "1"`), starting at `index`.
+pub fn enclosing_sector(locations: &[Location], index: usize) -> Option<usize> {
+    let mut at = Some(index);
+    while let Some(i) = at {
+        let loc = locations.get(i)?;
+        if loc.location_type.as_deref() == Some("1") {
+            return Some(i);
+        }
+        at = loc.parent;
+    }
+    None
 }
 
 /// The `<NavPoint>` of an `EntityComponentNavPointMetadata` document.
@@ -322,7 +366,7 @@ pub(crate) fn system_locations_impl(server: &StarBreakerMcp, req: SystemLocation
     let mut unresolved_records = std::collections::BTreeSet::new();
     let mut locations_per_record: HashMap<String, usize> = HashMap::new();
 
-    for child in &children {
+    for (child_index, child) in children.iter().enumerate() {
         let key = crc32c(child.guid.as_bytes());
         let is_named = child.display_name.is_some();
         named += usize::from(is_named);
@@ -399,8 +443,14 @@ pub(crate) fn system_locations_impl(server: &StarBreakerMcp, req: SystemLocation
                 "struct": record.as_ref().and_then(|r| record_fields(r).get("_Type_")).cloned(),
             })
         });
+        let sector = enclosing_sector(&children, child_index).map(|i| &children[i]);
         locations.push(json!({
             "name": child.display_name,
+            "sector": sector.map(|sec| json!({
+                "name": sec.display_name,
+                "entity_id": sec.entity_id,
+            })),
+            "biome": sector.and_then(|sec| biome_from_sector_id(&sec.entity_id)),
             "entity_id": child.entity_id,
             "class": child.class,
             "location_type": child.location_type,
@@ -532,6 +582,47 @@ mod tests {
         assert_eq!(locs[2].entity_id, "location_l");
         assert_eq!(locs[2].display_name.as_deref(), Some("Place 'One'"));
         assert_eq!(locs[2].class.as_deref(), Some("MissionLocationTemplate"));
+    }
+
+    #[test]
+    fn parse_locations_links_each_location_to_its_nearest_enclosing_location() {
+        let locs = parse_locations(CONTAINER).unwrap();
+        assert_eq!(locs[0].parent, None);
+        assert_eq!(locs[1].parent, None);
+        assert_eq!(locs[2].parent, Some(1), "nested inside the sector");
+    }
+
+    #[test]
+    fn parse_locations_parent_skips_enclosing_children_without_a_guid() {
+        let xml = r#"<R><Child guid="g1" entityName="a"><Child entityName="no_guid"><Child guid="g3" entityName="c"/></Child></Child></R>"#;
+        let locs = parse_locations(xml).unwrap();
+        assert_eq!(locs[1].parent, Some(0));
+    }
+
+    #[test]
+    fn enclosing_sector_walks_up_to_the_location_type_one_ancestor() {
+        let loc = |t: &str, parent: Option<usize>| Location {
+            guid: String::new(), entity_name: String::new(), entity_id: String::new(),
+            display_name: None, class: None, location_type: Some(t.to_string()), pos: None, parent,
+        };
+        let locs = vec![loc("1", None), loc("2", Some(0)), loc("3", Some(1))];
+        assert_eq!(enclosing_sector(&locs, 2), Some(0));
+        assert_eq!(enclosing_sector(&locs, 0), Some(0), "a sector is its own sector");
+        let orphan = vec![loc("3", None)];
+        assert_eq!(enclosing_sector(&orphan, 0), None);
+    }
+
+    #[test]
+    fn biome_is_the_token_before_the_trailing_index() {
+        assert_eq!(biome_from_sector_id("sector_x_a_synthbiome_001").as_deref(), Some("synthbiome"));
+        assert_eq!(biome_from_sector_id("sector_other_12").as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn biome_is_none_without_a_trailing_numeric_index() {
+        assert_eq!(biome_from_sector_id("sector_x_a_synthbiome"), None);
+        assert_eq!(biome_from_sector_id("001"), None);
+        assert_eq!(biome_from_sector_id(""), None);
     }
 
     #[test]

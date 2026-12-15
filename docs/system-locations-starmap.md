@@ -114,6 +114,33 @@ validator that re-checks it against live data when `Data.p4k` is present.
    build.
 4. Report counts as measured on the named build, never as constants.
 
+## Biome (naming-convention parse)
+
+The container carries no structured biome field. Tags on sectors, clusters and
+locations only name the hierarchy tier or component (`Sector`, `Cluster`,
+`Location`, ...), and neither `entdata` nor the metadata components hold one.
+The only biome signal is the sector's entity id, e.g.
+`sector_<variant>_<biome>_001` for a sector whose display name is a region name.
+
+The tool therefore derives it, by owner request, from the entity name:
+
+1. Find the location's sector structurally: the nearest enclosing `<Child>`
+   whose `locationType` is `1` (the location itself if it is one).
+2. Take the sector's entity id, require a trailing numeric token, and return the
+   token before it.
+
+Rules that keep this honest:
+
+- No list of known biomes is consulted; whatever token is there is returned.
+- An id with no trailing index yields `null`, not a guess.
+- It reads the sector, not the location or cluster id, so a settlement named
+  after terrain cannot change its biome.
+- It is a convention, not data. If a build renames sectors, adds a suffix or
+  stops encoding the biome, the value is wrong or null with no other warning.
+  Always show the sector id next to the biome (the tool does) and re-check after
+  a game update. If a structured biome source (a tag or DataCore field) turns up,
+  replace this parse with it.
+
 ## The `system_locations` MCP tool
 
 `mcp/src/system_locations.rs` implements the algorithm above; run it instead of
@@ -133,8 +160,9 @@ system_locations(path, named_only = true, usable_only = false, limit = 200)
 - `summary.distinct_star_map_records` lists each record the nav points resolve
   to, with its struct type, verdict and how many locations use it.
 - Each location carries name, entity id, class, guid, CRC key, position, the
-  record, and `marker` (usable, reason, the three deciding fields, type name,
-  arrival radius).
+  record, `marker` (usable, reason, the three deciding fields, type name,
+  arrival radius), and `sector` (name and entity id of the enclosing sector)
+  with `biome` (see above).
 
 The pure parts (CRC-32C, name split, XML parsing, verdict logic) are unit-tested
 without game data. `system_locations_links_every_nav_point_file_to_a_child` is a

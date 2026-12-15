@@ -53,12 +53,21 @@ hard-coded data values and asset-name gates are banned).
    and restart the client. If it errors on a new build, fall back to the manual
    chain in the doc and fix the tool (TDD) rather than patching the output.
 
+## Biome
+
+Each location also reports `sector` and `biome`. The biome is parsed from the
+sector's entity id (the token before its numeric index) because the data holds
+no structured biome field; the doc's §Biome explains the limits. Always quote
+the sector id alongside the biome, never use a list of biome names, and say
+it is a naming-convention parse when you report it.
+
 ## Red flags — stop and re-derive
 
 - Filtering on `location_*` prefixes, `hub`, `_xl_`, or a remembered name list.
 - Naming a preset ("General"/"Hub") or a preset GUID in code.
 - Quoting counts or names from the doc or an earlier session as current.
 - Treating the inline nav-point flag as the marker.
+- Deriving a biome from a location or cluster id, or from a remembered table.
 - Orphan nav-point files (key derivation is wrong for this build).
 
 ## Not covered
