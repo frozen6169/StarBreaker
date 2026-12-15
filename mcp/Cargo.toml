@@ -18,6 +18,7 @@ log = { workspace = true }
 env_logger = { workspace = true }
 base64 = "0.23"
 anyhow = { workspace = true }
+quick-xml = { workspace = true }
 
 image = { workspace = true, features = ["png", "jpeg", "tiff", "gif", "bmp", "tga"] }
 structured-zstd = { workspace = true }

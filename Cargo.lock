@@ -5170,6 +5170,7 @@ dependencies = [
  "env_logger",
  "image",
  "log",
+ "quick-xml",
  "rmcp",
  "schemars 1.2.3",
  "serde",

@@ -13,10 +13,10 @@ use starbreaker_ui::CanvasFetcher;
 
 /// Lazily-loaded game data. Initialized on first tool call.
 pub(crate) struct GameData {
-    p4k_path: PathBuf,
+    pub(crate) p4k_path: PathBuf,
     p4k: Arc<MappedP4k>,
     dcb_bytes: &'static [u8],
-    db: Arc<Database<'static>>,
+    pub(crate) db: Arc<Database<'static>>,
     /// The game's shader cache, opened on the first `shader_*` call.
     shaders: std::sync::OnceLock<Result<Arc<crate::shaders::Shaders>, String>>,
 }
@@ -440,7 +440,7 @@ impl StarBreakerMcp {
     }
 
     /// Lazily load P4k and DataCore on first access.
-    fn data(&self) -> Arc<GameData> {
+    pub(crate) fn data(&self) -> Arc<GameData> {
         if let Some(data) = self.data.read().expect("data lock poisoned").as_ref().cloned() {
             return data;
         }
@@ -530,7 +530,7 @@ impl StarBreakerMcp {
     }
 
     /// Read a file from P4k with case-insensitive fallback.
-    fn read_p4k_file(&self, path: &str) -> Result<Vec<u8>, String> {
+    pub(crate) fn read_p4k_file(&self, path: &str) -> Result<Vec<u8>, String> {
         if let Some((socpak_path, entry_path)) = Self::split_socpak_entry_path(path) {
             let socpak_bytes = self.read_p4k_file_direct(socpak_path)?;
             let archive = P4kArchive::from_bytes(&socpak_bytes)
@@ -565,7 +565,7 @@ impl StarBreakerMcp {
         self.read_p4k_file(path)
     }
 
-    fn decode_archive_entry_bytes(path: &str, data: &[u8]) -> String {
+    pub(crate) fn decode_archive_entry_bytes(path: &str, data: &[u8]) -> String {
         let lower = path.to_lowercase();
         let is_cryxml_ext = lower.ends_with(".xml")
             || lower.ends_with(".mtl")
@@ -594,7 +594,7 @@ impl StarBreakerMcp {
     }
 
     /// Find any record by GUID or name substring.
-    fn find_record<'a>(
+    pub(crate) fn find_record<'a>(
         &self,
         db: &'a starbreaker_datacore::database::Database<'a>,
         id: &str,
@@ -1650,6 +1650,11 @@ impl StarBreakerMcp {
         Parameters(req): Parameters<crate::ui_variant_styles::UiVariantStylesRequest>,
     ) -> String {
         crate::ui_variant_styles::ui_variant_styles_impl(self, req)
+    }
+
+    #[tool(description = "Named locations of a star-system container .socpak linked to their StarMap record, with a quantum-marker verdict. For each <Child> in the container's '<name>.xml' it takes the CRC-32C of the guid, reads '<name>\\metadata\\<crc>\\entitycomponentnavpointmetadata.xml' for StarMapRecordGUID, resolves that DataCore record (StarMapPreset or StarMapObject) and reports usable=true only if its type is a valid quantum-travel destination and hideInStarmap/blockTravel are false. Everything is derived per build; summary counts cover all locations, `locations` is filtered (named_only default true, usable_only, limit). See docs/system-locations-starmap.md.")]
+    fn system_locations(&self, Parameters(req): Parameters<crate::system_locations::SystemLocationsRequest>) -> String {
+        crate::system_locations::system_locations_impl(self, req)
     }
 
     #[tool(description = "Resolve a local decompiled BuildingBlocks canvas and list matching scene nodes with style tags, raw color/tint fields, and applied style-entry names. Use this before changing UI style code to prove which authored styles actually matched.")]
@@ -4101,6 +4106,58 @@ mod ui_regression_registry_tests {
             let json: serde_json::Value = serde_json::from_str(&response).expect("valid JSON");
             let nodes = json.get("nodes").and_then(|v| v.as_array()).expect("nodes array");
             assert!(nodes.len() >= 1);
+        });
+    }
+
+    /// Live check of `system_locations` on whatever system containers the active
+    /// `Data.p4k` holds: the container is discovered, never named, and only
+    /// structural invariants are asserted (no counts, names or presets).
+    #[test]
+    fn system_locations_links_every_nav_point_file_to_a_child() {
+        with_p4k_test(|server| {
+            // Location containers are the large ones; rank by size rather than
+            // naming any container.
+            let mut sized: Vec<(u64, String)> = server
+                .data()
+                .p4k
+                .entries()
+                .iter()
+                .filter(|e| {
+                    let l = e.name.to_ascii_lowercase().replace('/', "\\");
+                    l.starts_with("data\\objectcontainers\\pu\\system\\") && l.ends_with(".socpak")
+                })
+                .map(|e| (e.uncompressed_size, e.name.clone()))
+                .collect();
+            sized.sort_by(|a, b| b.cmp(a));
+            let containers: Vec<String> = sized.into_iter().map(|(_, n)| n).collect();
+
+            let mut checked = 0;
+            for path in containers.iter().take(6) {
+                let response = server.system_locations(Parameters(crate::system_locations::SystemLocationsRequest {
+                    path: path.clone(),
+                    named_only: None,
+                    usable_only: None,
+                    limit: Some(5),
+                }));
+                let json: serde_json::Value = serde_json::from_str(&response).expect("valid JSON");
+                if json.get("error_code").is_some() {
+                    continue; // not a location container (e.g. a lagrange point)
+                }
+                let s = &json["summary"];
+                let n = |k: &str| s[k].as_u64().unwrap_or_else(|| panic!("summary.{k} in {json:#}"));
+                if n("nav_point_files") == 0 {
+                    continue;
+                }
+                assert_eq!(n("orphan_nav_point_files"), 0, "{path}: a CRC key matched no child: {s:#}");
+                assert_eq!(n("with_nav_point"), n("nav_point_files"), "{path}: {s:#}");
+                assert_eq!(
+                    n("marker_usable") + n("marker_not_usable") + n("marker_undetermined"),
+                    n("with_nav_point"),
+                    "{path}: verdicts must account for every nav point: {s:#}"
+                );
+                checked += 1;
+            }
+            assert!(checked > 0, "no system container with nav-point metadata found in {} candidates", containers.len());
         });
     }
 
