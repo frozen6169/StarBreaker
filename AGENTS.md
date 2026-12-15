@@ -303,6 +303,7 @@ data without shelling out to the CLI. The registered set is the
   - `p4k_data_status`, `p4k_set_data_path` — show or switch the active `Data.p4k`
   - `image_preview` — decode and view DDS/PNG/JPG textures (multimodal — you can see the image)
   - `socpak_inspect`, `socpak_read_entry` — `.socpak` entries and chunk summaries; read one entry
+  - `system_locations` — named locations of a system container `.socpak`, each linked to its StarMap record with a quantum-marker verdict (see `docs/system-locations-starmap.md`)
   - `mtl_summary` — compact `.mtl` sub-material / shader / texture-slot summary
 - **Geometry / animation:**
   - `chunk_list`, `chunk_read` — IVO/CrCh chunk table (with NMC node summary) and chunk hex dumps

@@ -22,6 +22,12 @@
 //! ```text
 //! ~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen/
 //! ```
+//!
+//! Under WSL it also scans the Windows install through the drive mount:
+//!
+//! ```text
+//! /mnt/c/Program Files/Roberts Space Industries/StarCitizen/
+//! ```
 
 use std::path::PathBuf;
 
@@ -32,6 +38,8 @@ pub const CHANNELS: &[&str] = &["LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
 pub const DEFAULT_ROOT: &str = r"C:\Program Files\Roberts Space Industries\StarCitizen";
 /// Common install root on Linux Wine or Proton setups.
 pub const DEFAULT_ROOT_LINUX: &str = "Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen";
+/// Windows install root as seen from WSL (the `C:` drive mounted at `/mnt/c`).
+pub const DEFAULT_ROOT_WSL: &str = "/mnt/c/Program Files/Roberts Space Industries/StarCitizen";
 
 fn default_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
@@ -40,6 +48,10 @@ fn default_roots() -> Vec<PathBuf> {
         if let Some(home) = std::env::var_os("HOME") {
             roots.push(PathBuf::from(home).join(DEFAULT_ROOT_LINUX));
         }
+    }
+
+    if cfg!(target_os = "linux") {
+        roots.push(PathBuf::from(DEFAULT_ROOT_WSL));
     }
 
     roots.push(PathBuf::from(DEFAULT_ROOT));
@@ -218,6 +230,13 @@ mod tests {
             if let Some(expected) = expected {
                 assert!(roots.iter().any(|root| root == &expected));
             }
+        }
+    }
+
+    #[test]
+    fn linux_default_roots_include_wsl_windows_mount() {
+        if cfg!(target_os = "linux") {
+            assert!(default_roots().iter().any(|root| root == &PathBuf::from(DEFAULT_ROOT_WSL)));
         }
     }
 
