@@ -23,15 +23,27 @@ use serde_json::{json, Value};
 
 use crate::tools::StarBreakerMcp;
 
+/// Shape of the tool response.
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputFormat {
+    #[default]
+    Table,
+    Json,
+}
+
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct SystemLocationsRequest {
+    #[schemars(description = "'table' (default): tab-separated Biome, Sector, Count, Locations over all matching locations. 'json': full per-location detail and summary.")]
+    pub format: Option<OutputFormat>,
+    #[serde(alias = "socpak_path")]
     #[schemars(description = "Path to a system container .socpak in P4k (case-insensitive, Data\\ prefix optional), e.g. 'ObjectContainers\\PU\\system\\<system>\\<container>.socpak'. Its main '<container>.xml' entry is the location tree.")]
     pub path: String,
     #[schemars(description = "Only locations with a display name, i.e. an entityName of the form 'id (Display Name)'. Default true.")]
     pub named_only: Option<bool>,
-    #[schemars(description = "Only locations whose marker verdict is usable=true. Default false (list every location that has a nav point, with its verdict).")]
+    #[schemars(description = "Only locations whose marker verdict is usable=true. Default true for format=table, false for format=json.")]
     pub usable_only: Option<bool>,
-    #[schemars(description = "Maximum number of locations to return. Default 200. The summary always covers every location.")]
+    #[schemars(description = "format=json only: maximum number of locations to return. Default 200. The summary always covers every location.")]
     pub limit: Option<u32>,
 }
 
@@ -311,7 +323,8 @@ fn error_json(code: &str, message: String) -> String {
 
 pub(crate) fn system_locations_impl(server: &StarBreakerMcp, req: SystemLocationsRequest) -> String {
     let named_only = req.named_only.unwrap_or(true);
-    let usable_only = req.usable_only.unwrap_or(false);
+    let format = req.format.unwrap_or_default();
+    let usable_only = req.usable_only.unwrap_or(format == OutputFormat::Table);
     let limit = req.limit.unwrap_or(200) as usize;
 
     let bytes = match server.read_p4k_file(&req.path) {
@@ -478,6 +491,21 @@ pub(crate) fn system_locations_impl(server: &StarBreakerMcp, req: SystemLocation
             })
         })
         .collect();
+    let summary = json!({
+        "children": children.len(),
+        "named": named,
+        "with_nav_point": with_nav,
+        "nav_point_files": nav_entries.len(),
+        "orphan_nav_point_files": orphan_nav_files,
+        "marker_usable": usable,
+        "marker_not_usable": unusable,
+        "marker_undetermined": undetermined,
+        "unresolved_record_guids": unresolved_records,
+        "distinct_star_map_records": records,
+    });
+    if format == OutputFormat::Table {
+        return crate::system_locations_table::render_table(&locations, &summary);
+    }
     let total_matches = locations.len();
     locations.truncate(limit);
 
@@ -485,18 +513,7 @@ pub(crate) fn system_locations_impl(server: &StarBreakerMcp, req: SystemLocation
         "container": req.path,
         "container_entry": container.name,
         "data_source": server.data().p4k_path.display().to_string(),
-        "summary": {
-            "children": children.len(),
-            "named": named,
-            "with_nav_point": with_nav,
-            "nav_point_files": nav_entries.len(),
-            "orphan_nav_point_files": orphan_nav_files,
-            "marker_usable": usable,
-            "marker_not_usable": unusable,
-            "marker_undetermined": undetermined,
-            "unresolved_record_guids": unresolved_records,
-            "distinct_star_map_records": records,
-        },
+        "summary": summary,
         "filters": { "named_only": named_only, "usable_only": usable_only },
         "returned": locations.len(),
         "matching": total_matches,

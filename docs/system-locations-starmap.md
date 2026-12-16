@@ -137,7 +137,7 @@ Rules that keep this honest:
   after terrain cannot change its biome.
 - It is a convention, not data. If a build renames sectors, adds a suffix or
   stops encoding the biome, the value is wrong or null with no other warning.
-  Always show the sector id next to the biome (the tool does) and re-check after
+  Check the sector id next to the biome (`format = "json"` has it) and re-check after
   a game update. If a structured biome source (a tag or DataCore field) turns up,
   replace this parse with it.
 
@@ -147,9 +147,15 @@ Rules that keep this honest:
 re-deriving by hand.
 
 ```text
-system_locations(path, named_only = true, usable_only = false, limit = 200)
+system_locations(path, format = "table", named_only = true, usable_only, limit = 200)
 ```
 
+- `format` — `table` (default) returns tab-separated `Biome`, `Sector`, `Count`,
+  `Locations`, one row per biome and sector, over all matching locations, with a
+  `WARNING:` line per failed summary check. `json` returns the summary and
+  per-location detail described below.
+- `usable_only` — defaults to `true` for `table` and `false` for `json`.
+- `limit` — applies to `json` only.
 - `path` — the container, e.g. `ObjectContainers\PU\system\<system>\<name>.socpak`.
   Its main `<name>.xml` entry is the location tree.
 - The `summary` always covers every location; `locations` is filtered and

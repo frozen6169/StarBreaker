@@ -39,14 +39,31 @@ hard-coded data values and asset-name gates are banned).
 
 ## Steps
 
+0. Load the tool schemas before the first call; don't guess parameter names:
+   `ToolSearch "select:mcp__starbreaker__p4k_data_status,mcp__starbreaker__p4k_search,mcp__starbreaker__system_locations,mcp__starbreaker__socpak_read_entry,mcp__starbreaker__datacore_record"`
+
+   | Tool | Required parameters |
+   |---|---|
+   | `p4k_search` | `query` |
+   | `system_locations` | `path` |
+   | `socpak_read_entry` | `path`, `entry` |
+   | `datacore_record` | `id` |
+
+   Don't call `socpak_inspect` on a system container, or read its main XML
+   into context: both return millions of characters. Read individual
+   metadata entries, or parse the saved XML with a script.
+
 1. Confirm the build and container (above). Find the container with
    `p4k_search` (e.g. `system\` + `.socpak`); location containers are the large
    ones.
-2. Call the **`system_locations`** MCP tool on it (`usable_only: true` for the
-   shortlist). It does the whole chain; the doc describes what it does.
-3. Check the summary before trusting the list: `orphan_nav_point_files` must be
-   0 and `marker_undetermined` should be explained (a record missing a needed
-   field), not ignored. Report counts with the build they came from.
+2. Call the **`system_locations`** MCP tool with just `path`. It does the whole
+   chain and returns the marked locations as a tab-separated table: `Biome`,
+   `Sector`, `Count`, `Locations`. Give that table to the user as returned: same
+   columns, rows and order, no regrouping. State the build it came from.
+3. A healthy result has no `WARNING:` lines. If there are any
+   (`orphan_nav_point_files`, `marker_undetermined`, unresolved records), report
+   and explain them before trusting the table. Use `format: "json"` for the full
+   summary, GUIDs, positions, sector ids or unmarked locations.
 4. Spot-check one positive and one negative by hand (doc §Verifying): CRC the
    guid, `socpak_read_entry` the metadata file, `datacore_record` the GUID.
 5. If the tool is missing from the client, redeploy per `AGENTS.md` §MCP Server
@@ -57,9 +74,10 @@ hard-coded data values and asset-name gates are banned).
 
 Each location also reports `sector` and `biome`. The biome is parsed from the
 sector's entity id (the token before its numeric index) because the data holds
-no structured biome field; the doc's §Biome explains the limits. Always quote
-the sector id alongside the biome, never use a list of biome names, and say
-it is a naming-convention parse when you report it.
+no structured biome field; the doc's §Biome explains the limits. Never use a
+list of biome names, and say it is a naming-convention parse when you report
+it. The table shows the sector's display name; the sector id is in
+`format: "json"`.
 
 ## Red flags — stop and re-derive
 

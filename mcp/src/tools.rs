@@ -50,6 +50,7 @@ pub struct EntityLoadoutRequest {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct DatacoreRecordRequest {
+    #[serde(alias = "query")]
     #[schemars(description = "Record GUID or name substring")]
     pub id: String,
 }
@@ -209,6 +210,7 @@ pub struct ChunkReadRequest {
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct P4kSearchRequest {
+    #[serde(alias = "pattern")]
     #[schemars(description = "Case-insensitive substring to search for in P4k file paths")]
     pub query: String,
     #[schemars(description = "Maximum number of results (default 50)")]
@@ -1652,7 +1654,7 @@ impl StarBreakerMcp {
         crate::ui_variant_styles::ui_variant_styles_impl(self, req)
     }
 
-    #[tool(description = "Named locations of a star-system container .socpak linked to their StarMap record, with a quantum-marker verdict. For each <Child> in the container's '<name>.xml' it takes the CRC-32C of the guid, reads '<name>\\metadata\\<crc>\\entitycomponentnavpointmetadata.xml' for StarMapRecordGUID, resolves that DataCore record (StarMapPreset or StarMapObject) and reports usable=true only if its type is a valid quantum-travel destination and hideInStarmap/blockTravel are false. Everything is derived per build; summary counts cover all locations, `locations` is filtered (named_only default true, usable_only, limit). See docs/system-locations-starmap.md.")]
+    #[tool(description = "Named locations of a star-system container .socpak linked to their StarMap record, with a quantum-marker verdict. For each <Child> in the container's '<name>.xml' it takes the CRC-32C of the guid, reads '<name>\\metadata\\<crc>\\entitycomponentnavpointmetadata.xml' for StarMapRecordGUID, resolves that DataCore record (StarMapPreset or StarMapObject) and reports usable=true only if its type is a valid quantum-travel destination and hideInStarmap/blockTravel are false. Returns a tab-separated Biome/Sector/Count/Locations table of usable markers by default; pass format='json' for the summary and per-location detail. Everything is derived per build; in json, summary counts cover all locations, `locations` is filtered (named_only default true, usable_only, limit). See docs/system-locations-starmap.md.")]
     fn system_locations(&self, Parameters(req): Parameters<crate::system_locations::SystemLocationsRequest>) -> String {
         crate::system_locations::system_locations_impl(self, req)
     }
@@ -4134,6 +4136,7 @@ mod ui_regression_registry_tests {
             let mut checked = 0;
             for path in containers.iter().take(6) {
                 let response = server.system_locations(Parameters(crate::system_locations::SystemLocationsRequest {
+                    format: Some(crate::system_locations::OutputFormat::Json),
                     path: path.clone(),
                     named_only: None,
                     usable_only: None,
@@ -4856,6 +4859,21 @@ mod tests {
         JsonBudget, StarBreakerMcp,
     };
     use starbreaker_datacore::query::value::Value;
+
+    #[test]
+    fn request_params_accept_aliases() {
+        use serde_json::{from_value, json};
+
+        let req: crate::system_locations::SystemLocationsRequest =
+            from_value(json!({ "socpak_path": "synthetic.socpak" })).unwrap();
+        assert_eq!(req.path, "synthetic.socpak");
+
+        let req: super::P4kSearchRequest = from_value(json!({ "pattern": "synthetic" })).unwrap();
+        assert_eq!(req.query, "synthetic");
+
+        let req: super::DatacoreRecordRequest = from_value(json!({ "query": "synthetic" })).unwrap();
+        assert_eq!(req.id, "synthetic");
+    }
 
     fn build_included_objects_chunk(object_payloads: &[Vec<u8>]) -> Vec<u8> {
         let mut buf = Vec::new();
