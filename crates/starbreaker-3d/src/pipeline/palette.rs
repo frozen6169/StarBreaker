@@ -196,15 +196,32 @@ pub(crate) fn resolve_paint_override(
     (default_palette, default_mtl)
 }
 
-/// Enumerate all available paint variants for a ship entity by inspecting every
-/// SubGeometry entry that carries a @Tag.  For each entry we read the variant's
-/// material path and load the MTL file, then derive a stable `paint/…` ID from
-/// the sanitized tag string.  Entries without a tag (the default material) are
-/// skipped.  Duplicate tags (some entities repeat SubGeometry entries) are
-/// de-duplicated.
+/// [`collect_paint_variants_for_entity`] plus the loaded MTL file of every
+/// variant that names one: the form the exporter needs.
 pub(crate) fn enumerate_paint_variants_for_entity(
     db: &Database,
     p4k: &MappedP4k,
+    entity_record: &Record,
+    display_names: &HashMap<String, String>,
+) -> Vec<mtl::PaintVariant> {
+    let mut variants = collect_paint_variants_for_entity(db, entity_record, display_names);
+    for variant in &mut variants {
+        variant.materials = variant
+            .material_path
+            .as_deref()
+            .and_then(|path| try_load_mtl(p4k, &path.replace('/', "\\")));
+    }
+    variants
+}
+
+/// Collect all available paint variants for a ship entity by inspecting every
+/// SubGeometry entry that carries a @Tag, without loading any material file
+/// (`materials` is left `None`). A stable `palette/…` ID is derived from
+/// the sanitized tag string.  Entries without a tag (the default material) are
+/// skipped.  Duplicate tags (some entities repeat SubGeometry entries) are
+/// de-duplicated.
+pub(crate) fn collect_paint_variants_for_entity(
+    db: &Database,
     entity_record: &Record,
     display_names: &HashMap<String, String>,
 ) -> Vec<mtl::PaintVariant> {
@@ -255,9 +272,6 @@ pub(crate) fn enumerate_paint_variants_for_entity(
                 .filter(|p| !p.is_empty())
                 .map(|p| datacore_path_to_p4k(p));
 
-            // Load the material file for this variant using the backslash P4K path.
-            let materials = p4k_mtl_path.as_deref().and_then(|p| try_load_mtl(p4k, p));
-
             // Store forward-slash version for output.
             let material_path = p4k_mtl_path.map(|p| p.replace('\\', "/"));
 
@@ -303,7 +317,7 @@ pub(crate) fn enumerate_paint_variants_for_entity(
                 palette,
                 display_name,
                 material_path,
-                materials,
+                materials: None,
             });
         }
     }

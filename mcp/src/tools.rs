@@ -14,7 +14,7 @@ use starbreaker_ui::CanvasFetcher;
 /// Lazily-loaded game data. Initialized on first tool call.
 pub(crate) struct GameData {
     pub(crate) p4k_path: PathBuf,
-    p4k: Arc<MappedP4k>,
+    pub(crate) p4k: Arc<MappedP4k>,
     dcb_bytes: &'static [u8],
     pub(crate) db: Arc<Database<'static>>,
     /// The game's shader cache, opened on the first `shader_*` call.
@@ -622,7 +622,7 @@ impl StarBreakerMcp {
 /// P4K-backed asset fetcher for MCP UI tools.
 
 pub(crate) struct P4kAssetFetcher {
-    p4k: Arc<MappedP4k>,
+    pub(crate) p4k: Arc<MappedP4k>,
 }
 
 impl P4kAssetFetcher {
@@ -671,7 +671,7 @@ impl starbreaker_ui::pipeline::AssetFetcher for P4kAssetFetcher {
 /// from the P4K archive loaded from `Data.p4k`.
 /// Replaces `McpNullSwfFetcher` which always returned an error.
 pub(crate) struct P4kSwfFetcher {
-    p4k: Arc<MappedP4k>,
+    pub(crate) p4k: Arc<MappedP4k>,
 }
 
 impl P4kSwfFetcher {
@@ -1652,6 +1652,11 @@ impl StarBreakerMcp {
         Parameters(req): Parameters<crate::ui_variant_styles::UiVariantStylesRequest>,
     ) -> String {
         crate::ui_variant_styles::ui_variant_styles_impl(self, req)
+    }
+
+    #[tool(description = "List a ship's paints (liveries) with their in-game names, without running an export. Takes a ship record name or words from it ('Spirit C1'); if several ships match, returns the candidates. Names come from DataCore paint items + global.ini; '-' means the game data has no name. Paints are matched per ship family, so some may not be equippable on this model.")]
+    fn ship_paints(&self, Parameters(req): Parameters<crate::paints::ShipPaintsRequest>) -> String {
+        crate::paints::ship_paints_impl(self, req)
     }
 
     #[tool(description = "Named locations of a star-system container .socpak linked to their StarMap record, with a quantum-marker verdict. For each <Child> in the container's '<name>.xml' it takes the CRC-32C of the guid, reads '<name>\\metadata\\<crc>\\entitycomponentnavpointmetadata.xml' for StarMapRecordGUID, resolves that DataCore record (StarMapPreset or StarMapObject) and reports usable=true only if its type is a valid quantum-travel destination and hideInStarmap/blockTravel are false. Returns a tab-separated Biome/Sector/Count/Locations table of usable markers by default; pass format='json' for the summary and per-location detail. Everything is derived per build; in json, summary counts cover all locations, `locations` is filtered (named_only default true, usable_only, limit). See docs/system-locations-starmap.md.")]
@@ -4651,7 +4656,7 @@ fn content_image(data: impl Into<String>, mime_type: impl Into<String>) -> rmcp:
 
 /// P4k-backed sibling reader for split DDS mip files.
 struct P4kSiblingReader {
-    p4k: Arc<MappedP4k>,
+    pub(crate) p4k: Arc<MappedP4k>,
     base_path: String,
 }
 
