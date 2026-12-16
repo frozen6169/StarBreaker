@@ -2,6 +2,7 @@ use clap::Parser;
 use rmcp::ServiceExt;
 
 mod blend_debug;
+mod paint_counts;
 mod paints;
 mod riglogic;
 mod shaders;

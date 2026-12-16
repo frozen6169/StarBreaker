@@ -306,6 +306,7 @@ data without shelling out to the CLI. The registered set is the
   - `system_locations` — named locations of a system container `.socpak`, each linked to its StarMap record with a quantum-marker verdict (see `docs/system-locations-starmap.md`)
   - `mtl_summary` — compact `.mtl` sub-material / shader / texture-slot summary
   - `ship_paints` — a ship's paint variants with in-game names, without running an export
+  - `ship_paint_counts` — paint counts for every ship, one row per in-game ship
 - **Geometry / animation:**
   - `chunk_list`, `chunk_read` — IVO/CrCh chunk table (with NMC node summary) and chunk hex dumps
   - `dba_dump` — `.dba` / `.caf` clips and channels, optionally resolved against a skeleton

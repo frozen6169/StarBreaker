@@ -50,6 +50,8 @@ pub(crate) use self::weapon_assembly::*;
 mod palette;
 pub use self::palette::*;
 mod paint_catalogue;
+mod paint_census;
+pub use self::paint_census::{ShipPaintCensus, ShipPaintSummary, ship_paint_census};
 pub use self::paint_catalogue::{ShipPaint, list_ship_paints};
 mod interior_animation;
 pub(crate) mod interior_entities;

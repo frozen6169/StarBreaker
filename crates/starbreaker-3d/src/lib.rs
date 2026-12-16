@@ -43,6 +43,7 @@ pub use pipeline::{
     SocpakHierarchyNode,
     EntityLight, LightCatalogue, VehicleLightPort, entity_light_catalogue,
     ShipPaint, list_ship_paints,
+    ShipPaintCensus, ShipPaintSummary, ship_paint_census,
 };
 pub use types::Mesh;
 pub use validation::{ValidationReport, validate_decomposed_export};

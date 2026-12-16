@@ -1659,6 +1659,11 @@ impl StarBreakerMcp {
         crate::paints::ship_paints_impl(self, req)
     }
 
+    #[tool(description = "How many paints (liveries) each ship has, most first, with named/unnamed split. One row per in-game ship: AI and mission variants are grouped by the game's vehicle name. Optional filter and limit (default 25, 0 = all). Takes a few seconds or more. For the paint names of one ship use ship_paints.")]
+    fn ship_paint_counts(&self, Parameters(req): Parameters<crate::paint_counts::ShipPaintCountsRequest>) -> String {
+        crate::paint_counts::ship_paint_counts_impl(self, req)
+    }
+
     #[tool(description = "Named locations of a star-system container .socpak linked to their StarMap record, with a quantum-marker verdict. For each <Child> in the container's '<name>.xml' it takes the CRC-32C of the guid, reads '<name>\\metadata\\<crc>\\entitycomponentnavpointmetadata.xml' for StarMapRecordGUID, resolves that DataCore record (StarMapPreset or StarMapObject) and reports usable=true only if its type is a valid quantum-travel destination and hideInStarmap/blockTravel are false. Returns a tab-separated Biome/Sector/Count/Locations table of usable markers by default; pass format='json' for the summary and per-location detail. Everything is derived per build; in json, summary counts cover all locations, `locations` is filtered (named_only default true, usable_only, limit). See docs/system-locations-starmap.md.")]
     fn system_locations(&self, Parameters(req): Parameters<crate::system_locations::SystemLocationsRequest>) -> String {
         crate::system_locations::system_locations_impl(self, req)
