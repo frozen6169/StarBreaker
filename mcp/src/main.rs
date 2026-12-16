@@ -5,6 +5,7 @@ mod blend_debug;
 mod riglogic;
 mod shaders;
 mod system_locations;
+mod system_locations_table;
 mod tools;
 mod ui_variant_styles;
 
